@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* VOICE: calm studio tool, few words, big readable text.
+   IDEA: a broadcast prompter hood: black glass, one red tally light when live.
+   PICTURE: the stage itself, large text rolling past a reading line.
+   COLOUR and TYPE: near-black stage, warm grey chrome, tally red accent; Atkinson Hyperlegible everywhere.
+   LAYOUT: top bar with three tabs; each tab fills the screen; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#efede9,#141518);--panel:light-dark(#ffffff,#1d1f23);--ink:light-dark(#17181b,#ecebe8);--mute:light-dark(#5d5f66,#9a9ca3);--line:light-dark(#d9d6d0,#2c2e33);--red:#e5322d;--stage:#0b0c0e;--glass:#f5f3ee}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=text],textarea,select{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+textarea{resize:vertical;line-height:1.55}
+label{font-size:14px;color:var(--mute)}
+header{display:flex;align-items:center;gap:12px;padding:10px max(3vw,12px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-right:auto}
+.tally{width:12px;height:12px;border-radius:50%;background:var(--line);transition:background .2s}
+.tally.live{background:var(--red);box-shadow:0 0 0 4px rgb(229 50 45/.25)}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#status{font-size:13px;color:var(--mute);min-width:9ch;text-align:right}
+main{flex:1;display:flex;min-height:0}
+.view{flex:1;display:none;min-height:0}
+.view.show{display:flex}
+/* scripts */
+#v-scripts{gap:16px;padding:16px max(3vw,12px)}
+.list{width:270px;flex:none;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.item{text-align:left;padding:10px 12px;height:auto}
+.item b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item small{color:var(--mute)}
+.item.sel{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.editor{flex:1;display:flex;flex-direction:column;gap:10px}
+.editor textarea{flex:1;min-height:300px;font-size:18px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.meta{color:var(--mute);font-size:14px;margin-right:auto}
+/* prompter */
+#v-prompt{flex-direction:column;background:var(--stage)}
+.stage{position:relative;flex:1;overflow:hidden;background:var(--stage);color:var(--glass);cursor:ns-resize}
+.roll{position:absolute;left:0;right:0;top:0;margin:0 auto;padding:42vh 6vw 70vh;white-space:pre-wrap;font-weight:700;line-height:1.35;will-change:transform}
+.mark{position:absolute;left:0;right:0;top:40vh;height:0;border-top:2px solid rgb(229 50 45/.7);pointer-events:none}
+.mark::before{content:"";position:absolute;left:10px;top:-10px;border:9px solid transparent;border-left:14px solid var(--red)}
+.fade{position:absolute;left:0;right:0;pointer-events:none}
+.fade.t{top:0;height:22vh;background:linear-gradient(var(--stage),transparent)}
+.fade.b{bottom:0;height:22vh;background:linear-gradient(transparent,var(--stage))}
+.count{position:absolute;inset:0;display:none;place-items:center;font-size:clamp(90px,20vw,220px);font-weight:700;color:var(--red)}
+.ctl{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;padding:10px max(3vw,12px);background:#16171a;color:#e8e6e1;border-top:1px solid #2a2c30}
+.ctl button{background:#22242a;border-color:#33363c;color:#e8e6e1}
+.ctl button.main{background:var(--red);border-color:var(--red)}
+.ctl button.on{background:#e8e6e1;color:#16171a}
+.ctl label{color:#a4a6ac;display:flex;align-items:center;gap:8px}
+.ctl input[type=range]{width:120px;accent-color:var(--red)}
+.keys{font-size:13px;color:#8a8c92;margin-left:auto}
+/* helper */
+#v-prof{gap:16px;padding:16px max(3vw,12px)}
+#v-prof .editor{overflow:auto}
+.btnlike{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;color:var(--ink)}
+.btnlike:focus-within{outline:3px solid var(--red);outline-offset:2px}
+#v-notes{gap:16px;padding:16px max(3vw,12px)}
+#v-notes .editor{overflow:auto}
+#mOut{white-space:pre-wrap;font-size:17px;min-height:120px}
+#mOut.empty{color:var(--mute)}
+#v-help{gap:16px;padding:16px max(3vw,12px);flex-wrap:wrap;overflow:auto;align-content:flex-start}
+.col{flex:1 1 360px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 8px}
+#trans{min-height:180px;max-height:42vh;overflow:auto;white-space:pre-wrap}
+#trans .p{color:var(--mute);font-style:italic}
+#answer{font-size:clamp(20px,2.4vw,28px);line-height:1.4;min-height:160px;white-space:pre-wrap}
+#answer.empty{color:var(--mute);font-size:17px}
+.note{font-size:14px;color:var(--mute);margin:0}
+.note b{color:var(--ink)}
+details summary{cursor:pointer;font-weight:700}
+@media(max-width:700px){#v-scripts,#v-notes,#v-prof{flex-direction:column}.list{width:auto;max-height:30vh}.keys{display:none}.ctl input[type=range]{width:90px}}
+@media(prefers-reduced-motion:reduce){.tally{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="tally" id="tally"></span>Teleprompter</div>
+  <nav role="tablist">
+    <button role="tab" data-v="scripts" aria-selected="true">Scripts</button>
+    <button role="tab" data-v="prompt" aria-selected="false">Prompter</button>
+    <button role="tab" data-v="help" aria-selected="false">Call helper</button>
+    <button role="tab" data-v="notes" aria-selected="false">Meeting notes</button>
+    <button role="tab" data-v="prof" aria-selected="false">Profiles</button>
+  </nav>
+  <span id="status">Loading…</span>
+</header>
+<main>
+  <section class="view show" id="v-scripts">
+    <div class="list">
+      <button class="main" id="newBtn">+ New script</button>
+      <div id="list" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="editor">
+      <input type="text" id="title" placeholder="Script title" aria-label="Script title">
+      <textarea id="body" placeholder="Paste or write your script here…" aria-label="Script text"></textarea>
+      <div class="row">
+        <span class="meta" id="meta"></span>
+        <button id="delBtn">Delete</button>
+        <button class="main" id="goBtn">Start prompter ▶</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-prompt">
+    <div class="stage" id="stage">
+      <div class="roll" id="roll"></div>
+      <div class="fade t"></div><div class="fade b"></div>
+      <div class="mark" id="mark"></div>
+      <div class="count" id="count"></div>
+    </div>
+    <div class="ctl">
+      <button class="main" id="playBtn">▶ Start</button>
+      <button id="backBtn" title="Back to top">⟲ Top</button>
+      <label>Speed <input type="range" id="speed" min="1" max="20" value="6"> <span id="speedV">6</span></label>
+      <label>Size <input type="range" id="size" min="24" max="120" value="56"></label>
+      <label>Width <input type="range" id="width" min="40" max="100" value="80"></label>
+      <button id="mirBtn">Mirror</button>
+      <button id="cdBtn" class="on">3-2-1</button>
+      <button id="fsBtn">Full screen</button>
+      <span class="keys">Space start/pause · ↑↓ speed · +/− size · wheel to move</span>
+    </div>
+  </section>
+
+  <section class="view" id="v-help">
+    <div class="col">
+      <div class="card">
+        <h2>What I hear</h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="main" id="micBtn">🎙 Start listening</button>
+          <button id="clrBtn">Clear</button>
+          <label>Auto answer <select id="mode" style="width:auto"><option value="all">When anyone stops talking</option><option value="q">Only questions</option><option value="off">Off (I press the button)</option></select></label>
+        </div>
+        <div id="trans" aria-live="polite"><span class="p">The conversation will show here.</span></div>
+        <p class="note" id="micNote" style="margin-top:8px"></p>
+      </div>
+      <div class="card">
+        <h2>Or type the question</h2>
+        <form id="qForm" class="row"><input type="text" id="qIn" placeholder="e.g. Can you tell us about your experience?" style="flex:1"><button class="main">Answer</button></form>
+      </div>
+      <details class="card">
+        <summary>Important: how to make it hear Zoom</summary>
+        <p class="note">The app listens to your <b>microphone</b> only. It cannot read Zoom's sound directly.</p>
+        <p class="note">• Easiest: use <b>speakers, not headphones</b>. Your mic then hears the other people too. (Zoom may lower their voice with echo cancel.)</p>
+        <p class="note">• It cannot tell who is talking. When you read an answer out loud, it tries to skip your own words so it does not answer itself.</p>
+        <p class="note">• Or type the question in the box above.</p>
+        <p class="note">• Works best in Chrome or Edge, or the Claude desktop app.</p>
+        <p class="note">• Tell people if you use AI help in a call when that is expected where you work.</p>
+      </details>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h2>Your answer</h2>
+        <div id="answer" class="empty">When someone speaks, your answer will show here.</div>
+        <div class="row" style="margin-top:12px">
+          <button class="main" id="sugBtn">Answer last thing said</button>
+          <button id="stopBtn" hidden>Stop</button>
+          <button id="cpyBtn">Copy</button>
+          <button id="toPBtn">Show in prompter</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Answering as</h2>
+        <div class="row"><select id="pSel" style="flex:1;width:auto" aria-label="Active profile"></select><button id="pEdit">Edit profiles</button></div>
+        <p class="note" id="pInfo" style="margin-top:8px"></p>
+        <div class="row" style="margin-top:10px">
+          <label>Length <select id="len"><option value="short">Short (1–2 sentences)</option><option value="mid">Medium (3–5 sentences)</option><option value="long">Long, with points</option></select></label>
+          <label>Language <select id="lang"><option value="same">Same as the question</option><option>English</option><option>Albanian</option><option>German</option></select></label>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-prof">
+    <div class="list">
+      <button class="main" id="pNew">+ New profile</button>
+      <div id="pList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="editor">
+      <input type="text" id="pName" placeholder="Profile name, e.g. Presenter or Data analyst" aria-label="Profile name">
+      <div class="row"><label for="pCv" style="margin-right:auto">CV / résumé. Paste it, or upload a file (PDF, Word .docx or text).</label>
+        <label class="btnlike"><input type="file" id="pFile" accept=".pdf,.docx,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><span>Upload CV file</span></label></div>
+      <textarea id="pCv" rows="12" style="flex:none;min-height:220px;font-size:15px" placeholder="Paste your CV here…"></textarea>
+      <div class="row"><label for="pJd" style="margin-right:auto">Job description (JD) of the job you interview for. Optional: answers will match this job.</label>
+        <label class="btnlike"><input type="file" id="pJdFile" accept=".pdf,.docx,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><span>Upload JD file</span></label></div>
+      <textarea id="pJd" rows="7" style="flex:none;min-height:140px;font-size:15px" placeholder="Paste the job ad here: company, role, tasks, requirements…"></textarea>
+      <label for="pBio">More about me: goals, products you sell, salary wish, how you like to answer, anything not in the CV</label>
+      <textarea id="pBio" rows="5" style="flex:none;min-height:110px;font-size:15px" placeholder="e.g. I want a remote data analyst job. I'm calm and direct. I prefer short answers with one example."></textarea>
+      <div class="row"><span class="meta" id="pMeta"></span><button id="pDel">Delete</button><button class="main" id="pUse">Use this profile</button></div>
+    </div>
+  </section>
+  <section class="view" id="v-notes">
+    <div class="list">
+      <button class="main" id="mNew">+ New notes from this call</button>
+      <div id="mList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="editor">
+      <input type="text" id="mTitle" placeholder="Meeting name" aria-label="Meeting name">
+      <label for="mTrans">The conversation. It comes from the Call helper. You can also paste or fix the text.</label>
+      <textarea id="mTrans" rows="8" style="flex:none;min-height:160px;font-size:16px" placeholder="Start listening in the Call helper tab, or paste a conversation here…"></textarea>
+      <div class="row">
+        <span class="meta" id="mMeta"></span>
+        <button id="mPull">Add latest call text</button>
+        <button id="mDel">Delete</button>
+        <button class="main" id="mSum">Summarize + my actions</button>
+      </div>
+      <div class="card">
+        <h2>Summary and what to do</h2>
+        <div id="mOut" class="empty">Press "Summarize + my actions". You get a summary, what you agreed, your actions with how to solve them, and a follow-up message.</div>
+        <div class="row" style="margin-top:12px"><button id="mStop" hidden>Stop</button><button id="mCopy">Copy</button><button id="mToP">Show in prompter</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const SAMPLE={id:'s_'+uid(),title:'Welcome (sample, you can delete)',body:'Hello, and welcome.\n\nThis is a sample script. Paste your own text in the Scripts tab.\n\nPress Space to start or pause. Use the arrow keys to go faster or slower. Use plus and minus to change the size.\n\nRead the line next to the red arrow. Take your time, breathe, and smile.\n\nThank you.',updated:Date.now()};
+let S={profiles:[],pcur:null,meets:[],mcur:null,scripts:[],ctx:'',len:'short',lang:'same',set:{speed:6,size:56,width:80,mirror:false,cd:true},cur:null};
+try{const c=JSON.parse(localStorage.getItem('tp1')||'null');if(c)Object.assign(S,c)}catch(e){}
+if(!S.scripts.length)S.scripts=[SAMPLE];
+if(!S.scripts.find(s=>s.id===S.cur))S.cur=S.scripts[0].id;
+const cur=()=>S.scripts.find(s=>s.id===S.cur);
+const cache=()=>{try{localStorage.setItem('tp1',JSON.stringify(S))}catch(e){}};
+const status=t=>$('status').textContent=t;
+
+/* ---- saving: browser cache + private per-person db ---- */
+let col=null;const pend=new Map();let flushing=false,tmr;
+function queue(id,data){pend.set(id,data);cache();status('Saving…');clearTimeout(tmr);tmr=setTimeout(flush,1200)}
+async function flush(){if(flushing)return;if(!col){status('Saved on this device');return}flushing=true;
+  while(pend.size){const [id,data]=pend.entries().next().value;pend.delete(id);
+    try{data===null?await col.doc(id).delete():await col.doc(id).set(data);status('Saved')}
+    catch(e){status(e&&e.code==='quota_exceeded'?'Storage full':'Saved on this device only')}}
+  flushing=false}
+const prefs=()=>({pcur:S.pcur,ctx:S.ctx,len:S.len,lang:S.lang,mode:S.mode||'all',set:S.set});
+(async()=>{
+  try{
+    const db=await claude.use('db'),user=await claude.use('user');
+    const id=db&&user?await user.id():null;
+    if(!id){status('Saved on this device');return}
+    col=db.collection('data/users/'+id);
+    const t=setTimeout(()=>status('Cloud not reachable yet'),10000);
+    const snap=await col.get();clearTimeout(t);
+    const docs=snap.docs.filter(d=>d.exists);
+    const remote=docs.filter(d=>d.id.startsWith('s_')).map(d=>({...d.data(),id:d.id}));
+    const p=docs.find(d=>d.id==='prefs');
+    if(remote.length){
+      const map=new Map(remote.map(s=>[s.id,s]));
+      for(const s of S.scripts){if(s===SAMPLE)continue;const r=map.get(s.id);
+        if(!r||(s.updated||0)>(r.updated||0)){map.set(s.id,s);queue(s.id,{title:s.title,body:s.body,updated:s.updated})}}
+      S.scripts=[...map.values()];
+    }else for(const s of S.scripts)queue(s.id,{title:s.title,body:s.body,updated:s.updated});
+    const rm=docs.filter(d=>d.id.startsWith('m_')).map(d=>({...d.data(),id:d.id}));
+    {const mm=new Map(rm.map(m=>[m.id,m]));for(const m of S.meets||[]){const r=mm.get(m.id);if(!r||(m.updated||0)>(r.updated||0)){mm.set(m.id,m);queue(m.id,mdata(m))}}S.meets=[...mm.values()]}
+    const rp=docs.filter(d=>d.id.startsWith('p_')).map(d=>({...d.data(),id:d.id}));
+    {const pm=new Map(rp.map(x=>[x.id,x]));for(const x of S.profiles||[]){const r=pm.get(x.id);if(!r||(x.updated||0)>(r.updated||0)){pm.set(x.id,x);queue(x.id,pdata(x))}}S.profiles=[...pm.values()]}
+    if(p){const d=p.data();S.ctx=d.ctx??S.ctx;S.pcur=d.pcur||S.pcur;S.len=d.len||S.len;S.lang=d.lang||S.lang;S.mode=d.mode||S.mode;S.set={...S.set,...(d.set||{})}}
+    if(!S.scripts.find(s=>s.id===S.cur))S.cur=S.scripts[0].id;
+    migrate();
+    loadUI();status('Saved');flush();
+  }catch(e){status('Saved on this device')}
+})();
+
+/* ---- tabs ---- */
+function show(v){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('show',x.id==='v-'+v));
+  if(v!=='prompt')pause();if(v==='prompt')renderRoll();if(v==='prof')loadProf();if(v==='notes'){if(!S.meets.length)newMeet();else loadMeet()}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+
+/* ---- scripts ---- */
+function renderList(){const L=$('list');L.replaceChildren();
+  [...S.scripts].sort((a,b)=>(b.updated||0)-(a.updated||0)).forEach(s=>{
+    const b=document.createElement('button');b.className='item'+(s.id===S.cur?' sel':'');
+    const t=document.createElement('b');t.textContent=s.title||'Untitled';
+    const m=document.createElement('small');m.textContent=words(s.body)+' words · '+mins(s.body);
+    b.append(t,m);b.onclick=()=>{S.cur=s.id;loadEditor();renderList();cache()};L.append(b)})}
+const words=t=>(t.trim().match(/\S+/g)||[]).length;
+const mins=t=>{const m=words(t)/140;return m<1?Math.max(1,Math.round(m*60))+' sec':Math.round(m*10)/10+' min'};
+function loadEditor(){const s=cur();$('title').value=s.title;$('body').value=s.body;meta();armDel(false)}
+function meta(){const s=cur();$('meta').textContent=words(s.body)+' words · about '+mins(s.body)+' to read'}
+function edit(){const s=cur();s.title=$('title').value;s.body=$('body').value;s.updated=Date.now();meta();renderList();queue(s.id,{title:s.title,body:s.body,updated:s.updated})}
+$('title').oninput=edit;$('body').oninput=edit;
+$('newBtn').onclick=()=>{const s={id:'s_'+uid(),title:'New script',body:'',updated:Date.now()};S.scripts.push(s);S.cur=s.id;queue(s.id,{title:s.title,body:'',updated:s.updated});loadEditor();renderList();$('body').focus()};
+let delArmed=false;
+function armDel(on){delArmed=on;$('delBtn').textContent=on?'Click again to delete':'Delete';$('delBtn').classList.toggle('main',on)}
+$('delBtn').onclick=()=>{if(!delArmed){armDel(true);setTimeout(()=>armDel(false),3000);return}
+  const s=cur();S.scripts=S.scripts.filter(x=>x!==s);queue(s.id,null);
+  if(!S.scripts.length){const n={id:'s_'+uid(),title:'New script',body:'',updated:Date.now()};S.scripts.push(n)}
+  S.cur=S.scripts[0].id;loadEditor();renderList()};
+$('goBtn').onclick=()=>{show('prompt');pos=0;place()};
+
+/* ---- prompter ---- */
+const roll=$('roll'),stage=$('stage');let pos=0,playing=false,last=0,cdT=null;
+function renderRoll(){roll.textContent=cur().body||'(This script is empty.)';applySet();place()}
+function applySet(){const z=S.set;roll.style.fontSize=z.size+'px';roll.style.maxWidth=z.width+'%';
+  $('speed').value=z.speed;$('speedV').textContent=z.speed;$('size').value=z.size;$('width').value=z.width;
+  $('mirBtn').classList.toggle('on',z.mirror);$('cdBtn').classList.toggle('on',z.cd);place()}
+const maxPos=()=>Math.max(0,roll.scrollHeight-stage.clientHeight*1.1);
+function place(){pos=Math.min(Math.max(0,pos),maxPos()+1);roll.style.transform='translateY('+(-pos)+'px)'+(S.set.mirror?' scaleX(-1)':'')}
+function tick(t){if(!playing)return;const dt=Math.min(.1,(t-last)/1000);last=t;
+  pos+=S.set.speed*S.set.size*.09*dt;place();if(pos>=maxPos()){pause();return}requestAnimationFrame(tick)}
+function play(){if(playing||cdT)return;
+  const go=()=>{cdT=null;$('count').style.display='none';playing=true;$('tally').classList.add('live');$('playBtn').textContent='❚❚ Pause';last=performance.now();requestAnimationFrame(tick)};
+  if(pos>=maxPos())pos=0;
+  if(!S.set.cd)return go();let n=3;$('count').style.display='grid';$('count').textContent=n;
+  cdT=setInterval(()=>{n--;if(n<=0){clearInterval(cdT);go()}else $('count').textContent=n},700)}
+function pause(){if(cdT){clearInterval(cdT);cdT=null;$('count').style.display='none'}playing=false;$('tally').classList.remove('live');$('playBtn').textContent='▶ Start'}
+const toggle=()=>playing||cdT?pause():play();
+const setS=(k,v)=>{S.set[k]=v;applySet();queue('prefs',prefs())};
+$('playBtn').onclick=toggle;$('backBtn').onclick=()=>{pause();pos=0;place()};
+$('speed').oninput=e=>setS('speed',+e.target.value);$('size').oninput=e=>setS('size',+e.target.value);$('width').oninput=e=>setS('width',+e.target.value);
+$('mirBtn').onclick=()=>setS('mirror',!S.set.mirror);$('cdBtn').onclick=()=>setS('cd',!S.set.cd);
+$('fsBtn').onclick=()=>{const el=$('v-prompt');(document.fullscreenElement?document.exitFullscreen():el.requestFullscreen?.())?.catch?.(()=>{})};
+stage.addEventListener('wheel',e=>{e.preventDefault();pos+=e.deltaY;place()},{passive:false});
+let dragY=null;stage.onpointerdown=e=>{dragY=e.clientY;stage.setPointerCapture(e.pointerId)};
+stage.onpointermove=e=>{if(dragY===null)return;pos-=e.clientY-dragY;dragY=e.clientY;place()};
+stage.onpointerup=()=>{dragY=null};
+stage.ondblclick=toggle;
+document.addEventListener('keydown',e=>{if(!$('v-prompt').classList.contains('show')||e.target.matches('input,textarea,select'))return;
+  const k=e.key;if(k===' '){e.preventDefault();toggle()}else if(k==='ArrowUp'){e.preventDefault();setS('speed',Math.min(20,S.set.speed+1))}
+  else if(k==='ArrowDown'){e.preventDefault();setS('speed',Math.max(1,S.set.speed-1))}
+  else if(k==='+'||k==='='){setS('size',Math.min(120,S.set.size+4))}else if(k==='-'){setS('size',Math.max(24,S.set.size-4))}
+  else if(k==='PageDown'){pos+=stage.clientHeight*.6;place()}else if(k==='PageUp'){pos-=stage.clientHeight*.6;place()}});
+addEventListener('resize',()=>place());
+
+/* ---- call helper ---- */
+let lines=(()=>{try{return JSON.parse(localStorage.getItem('tp_lines')||'[]')}catch(e){return[]}})(),partial='',dict=null,listening=false,sample=null,ctl=null,autoT=null,lastAsk=0,done=0;
+const trans=$('trans'),ans=$('answer');
+function renderTrans(){try{localStorage.setItem('tp_lines',JSON.stringify(lines.slice(-3000)))}catch(e){}trans.replaceChildren();
+  if(!lines.length&&!partial){const p=document.createElement('span');p.className='p';p.textContent='The conversation will show here.';trans.append(p);return}
+  trans.append(document.createTextNode(lines.slice(-30).join('\n')));
+  if(partial){const p=document.createElement('span');p.className='p';p.textContent=(lines.length?'\n':'')+partial;trans.append(p)}
+  trans.scrollTop=trans.scrollHeight}
+const QW=/\?|^(what|how|why|when|where|who|which|can you|could you|would you|do you|did you|are you|have you|is there|tell me|explain|describe|çfarë|cfare|si |pse|kur|ku |kush|a mund|a keni|was |wie |warum|wann|wo |wer |können sie)/i;
+(async()=>{
+  if(typeof claude!=='undefined'&&typeof claude.use==='function'){
+    const caps=await Promise.allSettled([claude.use('dictation'),claude.use('sample')]);
+    dict=caps[0].status==='fulfilled'?caps[0].value:null;
+    sample=caps[1].status==='fulfilled'?caps[1].value:null;
+  }
+  if(!dict){$('micBtn').disabled=true;
+    $('micNote').textContent='Live dictation needs a compatible Claude Artifact session. You can still type notes here.';
+  }
+  else{dict.onPartial(({text})=>{partial=text;renderTrans();if(text.trim())clearTimeout(autoT)});
+    dict.onFinal(({text})=>{partial='';if(!text.trim())return;lines.push(text.trim());renderTrans();
+      const m=S.mode||'all';if(m==='off')return;
+      if(m==='q'&&!QW.test(text.trim()))return;
+      clearTimeout(autoT);autoT=setTimeout(autoAsk,m==='all'?1800:1300)});
+    dict.onState(({state})=>{listening=state==='listening';$('micBtn').textContent=listening?'■ Stop listening':'🎙 Start listening';$('micBtn').classList.toggle('on',listening);$('tally').classList.toggle('live',listening||playing)})}
+  if(!sample){$('sugBtn').disabled=true;$('mSum').disabled=true;ans.textContent='AI replies and summaries need a compatible Claude Artifact session.'}
+})();
+$('micBtn').onclick=()=>{if(!dict)return;if(listening){dict.stop().catch(()=>{});return}
+  dict.start().catch(e=>{$('micNote').textContent=e&&e.code==='not_granted'?'Microphone was not allowed. You can type the question below.':'Could not start listening. Try again.'})};
+$('clrBtn').onclick=()=>{lines=[];partial='';done=0;renderTrans()};
+$('qForm').onsubmit=e=>{e.preventDefault();const q=$('qIn').value.trim();if(!q)return;lines.push(q);renderTrans();$('qIn').value='';ask(q)};
+$('sugBtn').onclick=()=>ask();
+$('stopBtn').onclick=()=>ctl&&ctl.abort();
+function autoAsk(){if(partial.trim())return;const fresh=lines.slice(done).join(' ').trim();if(!fresh)return;
+  const aw=new Set((ans.textContent.toLowerCase().match(/[\p{L}\p{N}']+/gu)||[])),fw=fresh.toLowerCase().match(/[\p{L}\p{N}']+/gu)||[];
+  if(fw.length&&fw.filter(w=>aw.has(w)).length/fw.length>.6){done=lines.length;return}
+  if(fw.length<3)return;ask(fresh)}
+const LEN={short:'1 or 2 short sentences.',mid:'3 to 5 short sentences.',long:'A short intro sentence, then 3 to 5 short points, each on its own line starting with "- ".'};
+async function ask(q){if(!sample)return;const conv=lines.join('\n').slice(-2000);q=q||lines.slice(done).join(' ').trim()||lines[lines.length-1]||'';done=lines.length;
+  if(!q){ans.className='empty';ans.textContent='Nothing to answer yet. Start listening or type a question.';return}
+  ctl&&ctl.abort();const c=ctl=new AbortController();lastAsk=Date.now();
+  ans.className='';ans.textContent='Thinking…';$('stopBtn').hidden=false;
+  const prompt='You are me, in a live video call. Write the exact words I will say out loud, nothing else.\n\n'+
+   'About me:\n'+aboutMe()+'\n\nRecent conversation, from speech recognition. It may have mistakes and may include my own voice:\n'+conv+
+   '\n\nWhat was just said (a question, a comment or a statement):\n'+q+
+   '\n\nHow to answer:\n'+
+   '- Give the real, correct answer, directly. Start with the answer itself. If it is a fact, state the fact plainly and get it right. If it is a comment, reply to it naturally.\n'+
+   '- Be confident. Do not hedge, do not give options, do not say "you could say".\n'+
+   '- Sound like a real person talking, not like AI or a textbook: everyday words, contractions (I\'m, it\'s, we\'ve), short sentences, a natural rhythm. Small natural openers like "Sure," "Yes," or "Honestly," are fine, but not every time.\n'+
+   '- Never use AI-style words or phrases such as: delve, leverage, seamless, robust, game-changer, crucial, landscape, "in today\'s world", "I hope this helps", "great question". No dashes used as pauses, no lists unless the length rule asks for points.\n'+
+   '- Speak as me, first person. '+LEN[S.len]+' No greeting, no notes to me, no markdown.\n'+
+   '- '+(S.lang==='same'?'Answer in the same language as the question.':'Answer in '+S.lang+'.')+'\n'+
+   '- If the question is about me (my experience, background, jobs, skills, education, projects, strengths, why I fit), build the answer from my CV and notes: pick the 2 or 3 most relevant points, use the real job titles, company names, years, tools and results from the CV, and tell it as a short natural story (what I did, how, and the result). Match it to what they asked and to the job or topic of the conversation.\n'+
+   '- If a job description is given, I am in a job interview for that job: choose the CV points that best fit its tasks and requirements, use the same words the job description uses for skills and tools when they are true for me, and show why I fit. For a skill in the JD that is not in my CV, do not claim it; say honestly what is close and that I learn fast. For "why this company/role" or "do you have questions for us", use the job description.\n'+
+   '- Use the facts in "About me". Do not invent personal numbers, names, dates or companies about me; if they are needed and missing, answer in a natural general way.';
+  try{const r=await sample(prompt,{modelTier:'default',cache:false,signal:c.signal,onText:({text})=>{if(!c.signal.aborted)ans.textContent=text}});ans.textContent=r.text}
+  catch(e){if(c.signal.aborted){if(ctl===c)$('stopBtn').hidden=true;return}ans.textContent=e&&e.code==='rate_limited'?'Too many requests. Wait a moment, then try again.':e&&e.code==='not_granted'?'Claude answers were not allowed.':'Could not get an answer. Try again.'}
+  if(ctl===c)$('stopBtn').hidden=true}
+$('cpyBtn').onclick=()=>navigator.clipboard.writeText(ans.textContent).then(()=>status('Copied')).catch(()=>status('Copy failed'));
+$('toPBtn').onclick=()=>{if(ans.classList.contains('empty'))return;
+  const s={id:'s_'+uid(),title:'Answer '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),body:ans.textContent,updated:Date.now()};
+  S.scripts.push(s);S.cur=s.id;queue(s.id,{title:s.title,body:s.body,updated:s.updated});loadEditor();renderList();show('prompt');pos=0;place()};
+/* ---- profiles ---- */
+const pdata=x=>({name:x.name,cv:x.cv,jd:x.jd||'',bio:x.bio,updated:x.updated});
+const active=()=>S.profiles.find(x=>x.id===S.pcur);
+function aboutMe(){const x=active();if(!x)return(S.ctx||'').trim()||'(not given)';
+  return 'Name: '+(x.name||'')+'\n\nMy CV:\n'+((x.cv||'').trim().slice(0,24000)||'(no CV given)')+'\n\nMore about me:\n'+((x.bio||'').trim()||'(nothing)')+((x.jd||'').trim()?'\n\nJob I am interviewing for (job description):\n'+x.jd.trim().slice(0,12000):'')}
+function migrate(){if(!S.profiles.length&&(S.ctx||'').trim()){const x={id:'p_'+uid(),name:'Me',cv:'',bio:S.ctx,updated:Date.now()};S.profiles.push(x);S.pcur=x.id;queue(x.id,pdata(x));queue('prefs',prefs())}
+  if(!active()&&S.profiles.length)S.pcur=S.profiles[0].id}
+let pedit=null;const pe=()=>S.profiles.find(x=>x.id===pedit);
+function renderPSel(){const sel=$('pSel');sel.replaceChildren();
+  if(!S.profiles.length){const o=document.createElement('option');o.textContent='No profile yet';o.value='';sel.append(o);sel.disabled=true;
+    $('pInfo').textContent='Add your CV in the Profiles tab, so answers about your experience use your real background.';return}
+  sel.disabled=false;S.profiles.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name||'Untitled';sel.append(o)});sel.value=S.pcur||'';
+  const a=active();$('pInfo').textContent=a?(a.cv&&a.cv.trim()?'CV loaded: '+words(a.cv)+' words.':'This profile has no CV yet.')+((a.jd||'').trim()?' Job description added, answers aim at that job.':' No job description.')+' Questions about your experience will use it.':''}
+$('pSel').onchange=e=>{S.pcur=e.target.value;queue('prefs',prefs());renderPSel()};
+$('pEdit').onclick=()=>{pedit=S.pcur;show('prof')};
+function renderPList(){const L=$('pList');L.replaceChildren();
+  S.profiles.forEach(x=>{const b=document.createElement('button');b.className='item'+(x.id===pedit?' sel':'');
+    const t=document.createElement('b');t.textContent=(x.id===S.pcur?'● ':'')+(x.name||'Untitled');
+    const m=document.createElement('small');m.textContent=(x.id===S.pcur?'In use · ':'')+(x.cv&&x.cv.trim()?words(x.cv)+' words of CV':'No CV yet')+((x.jd||'').trim()?' · JD':'');
+    b.append(t,m);b.onclick=()=>{pedit=x.id;loadProf()};L.append(b)})}
+function newProf(){const x={id:'p_'+uid(),name:S.profiles.length?'New profile':'Me',cv:'',bio:'',updated:Date.now()};S.profiles.push(x);pedit=x.id;
+  if(!active())S.pcur=x.id;queue(x.id,pdata(x));queue('prefs',prefs());loadProf();renderPSel()}
+function loadProf(){if(!S.profiles.length){newProf();return}if(!pe())pedit=S.pcur||S.profiles[0].id;const x=pe();
+  $('pName').value=x.name||'';$('pCv').value=x.cv||'';$('pBio').value=x.bio||'';$('pJd').value=x.jd||'';pMeta();
+  $('pUse').textContent=x.id===S.pcur?'✓ In use':'Use this profile';$('pUse').classList.toggle('main',x.id!==S.pcur);renderPList()}
+function pMeta(){const x=pe();if(x)$('pMeta').textContent=words(x.cv||'')+' words in CV'+((x.jd||'').trim()?' · JD added':'')}
+function pSave(){const x=pe();if(!x)return;x.updated=Date.now();queue(x.id,pdata(x));renderPList();renderPSel();pMeta()}
+$('pNew').onclick=newProf;
+$('pName').oninput=e=>{const x=pe();if(x){x.name=e.target.value;pSave()}};
+$('pCv').oninput=e=>{const x=pe();if(x){x.cv=e.target.value;pSave()}};
+$('pBio').oninput=e=>{const x=pe();if(x){x.bio=e.target.value;pSave()}};
+$('pJd').oninput=e=>{const x=pe();if(x){x.jd=e.target.value;pSave()}};
+$('pJdFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';const x=pe();if(!f||!x)return;$('pMeta').textContent='Reading '+f.name+'…';
+  try{const t=await fileText(f);if(!t){$('pMeta').textContent='No text found in this file. Copy the text and paste it.';return}x.jd=t;$('pJd').value=t;pSave();status('JD loaded')}
+  catch(err){$('pMeta').textContent='Could not read this file. Copy the text and paste it in the JD box.'}};
+$('pUse').onclick=()=>{const x=pe();if(!x)return;S.pcur=x.id;queue('prefs',prefs());loadProf();renderPSel();status('Profile in use')};
+let pDelArmed=false;$('pDel').onclick=()=>{if(!pDelArmed){pDelArmed=true;$('pDel').textContent='Click again to delete';$('pDel').classList.add('main');setTimeout(()=>{pDelArmed=false;$('pDel').textContent='Delete';$('pDel').classList.remove('main')},3000);return}
+  const x=pe();pDelArmed=false;$('pDel').textContent='Delete';$('pDel').classList.remove('main');if(!x)return;
+  S.profiles=S.profiles.filter(y=>y!==x);queue(x.id,null);if(S.pcur===x.id)S.pcur=S.profiles[0]?S.profiles[0].id:null;queue('prefs',prefs());
+  pedit=S.pcur;renderPSel();if(S.profiles.length)loadProf();else{renderPList();$('pName').value='';$('pCv').value='';$('pBio').value='';$('pMeta').textContent='No profiles. Press "+ New profile".'}};
+const loadJS=src=>new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const t=document.createElement('script');t.src=src;t.onload=ok;t.onerror=()=>no(new Error('load'));document.head.append(t)});
+async function fileText(f){const n=f.name.toLowerCase();
+  if(n.endsWith('.pdf')){const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await loadJS(B+'pdf.worker.min.js');await loadJS(B+'pdf.min.js');
+    const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';
+    const doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const out=[];
+    for(let i=1;i<=doc.numPages;i++){const tc=await (await doc.getPage(i)).getTextContent();out.push(tc.items.map(it=>it.str+(it.hasEOL?'\n':' ')).join(''))}
+    return out.join('\n\n').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()}
+  if(n.endsWith('.docx')){await loadJS('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');return (await window.mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.trim()}
+  return (await f.text()).trim()}
+$('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';const x=pe();if(!f||!x)return;
+  $('pMeta').textContent='Reading '+f.name+'…';
+  try{const t=await fileText(f);if(!t){$('pMeta').textContent='No text found in this file. If it is a scanned picture, copy the text and paste it.';return}
+    x.cv=t;$('pCv').value=t;if(!x.name||x.name==='New profile'||x.name==='Me')x.name=f.name.replace(/\.[^.]+$/,'');$('pName').value=x.name;pSave();status('CV loaded')}
+  catch(err){$('pMeta').textContent='Could not read this file. Open it, copy all the text and paste it in the CV box.'}};
+$('len').onchange=e=>{S.len=e.target.value;queue('prefs',prefs())};
+$('lang').onchange=e=>{S.lang=e.target.value;queue('prefs',prefs())};
+$('mode').onchange=e=>{S.mode=e.target.value;queue('prefs',prefs())};
+
+/* ---- meeting notes ---- */
+const mdata=m=>({title:m.title,transcript:m.transcript,summary:m.summary||'',updated:m.updated,created:m.created});
+const mcur=()=>S.meets.find(m=>m.id===S.mcur);
+const stamp=()=>new Date().toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function saveMeet(m){m.updated=Date.now();queue(m.id,mdata(m));renderMList()}
+function newMeet(){const m={id:'m_'+uid(),title:'Call '+stamp(),transcript:lines.join('\n'),summary:'',created:Date.now(),updated:Date.now()};
+  S.meets.push(m);S.mcur=m.id;saveMeet(m);loadMeet()}
+function renderMList(){const L=$('mList');L.replaceChildren();
+  [...S.meets].sort((a,b)=>(b.created||0)-(a.created||0)).forEach(m=>{const b=document.createElement('button');b.className='item'+(m.id===S.mcur?' sel':'');
+    const t=document.createElement('b');t.textContent=m.title||'Untitled';const x=document.createElement('small');x.textContent=(m.summary?'Summarized · ':'')+words(m.transcript||'')+' words';
+    b.append(t,x);b.onclick=()=>{S.mcur=m.id;loadMeet()};L.append(b)})}
+function loadMeet(){if(!mcur())S.mcur=S.meets[0]&&S.meets[0].id;const m=mcur();if(!m)return;
+  $('mTitle').value=m.title;$('mTrans').value=m.transcript||'';$('mMeta').textContent=words(m.transcript||'')+' words';
+  $('mOut').className=m.summary?'':'empty';$('mOut').textContent=m.summary||'Press "Summarize + my actions". You get a summary, what you agreed, your actions with how to solve them, and a follow-up message.';renderMList()}
+$('mNew').onclick=newMeet;
+$('mTitle').oninput=e=>{const m=mcur();if(m){m.title=e.target.value;saveMeet(m)}};
+$('mTrans').oninput=e=>{const m=mcur();if(m){m.transcript=e.target.value;$('mMeta').textContent=words(m.transcript)+' words';saveMeet(m)}};
+$('mPull').onclick=()=>{const m=mcur();if(!m)return;const t=lines.join('\n');if(!t){status('No call text yet');return}
+  const old=m.transcript||'';m.transcript=old&&t.startsWith(old)?t:(old&&!old.endsWith(t)?old+'\n'+t:t);loadMeet();saveMeet(m)};
+let mDelArmed=false;$('mDel').onclick=()=>{if(!mDelArmed){mDelArmed=true;$('mDel').textContent='Click again to delete';setTimeout(()=>{mDelArmed=false;$('mDel').textContent='Delete'},3000);return}
+  const m=mcur();if(!m)return;S.meets=S.meets.filter(x=>x!==m);queue(m.id,null);mDelArmed=false;$('mDel').textContent='Delete';
+  if(!S.meets.length)newMeet();else{S.mcur=S.meets[0].id;loadMeet()}};
+let mctl=null;$('mStop').onclick=()=>mctl&&mctl.abort();
+$('mSum').onclick=async()=>{const m=mcur();if(!m||!sample)return;const tr=(m.transcript||'').trim();const out=$('mOut');
+  if(words(tr)<10){out.className='empty';out.textContent='The conversation is too short to summarize. Listen in the Call helper tab first, then press "Add latest call text".';return}
+  mctl&&mctl.abort();const c=mctl=new AbortController();out.className='';out.textContent='Reading the conversation…';$('mStop').hidden=false;
+  const prompt='Below is a conversation from a call between me and other people. It comes from speech recognition on my laptop, so there are no speaker names and there may be mistakes. Use "About me" to guess which parts I said.\n\nAbout me:\n'+aboutMe()+
+   '\n\nConversation:\n'+tr.slice(-60000)+
+   '\n\nWrite '+(S.lang==='same'?'in the same language as the conversation':'in '+S.lang)+'. Plain text only, no ** or # symbols. Use simple, clear words and short sentences. Use these headings in capitals, in this order:\n'+
+   'SUMMARY: 3 to 6 short sentences.\nWHAT WE AGREED: lines starting with "- ". Write "Nothing clear" if none.\n'+
+   'MY ACTIONS: for each thing I need to do, a line "- " with the action, then a line starting with "   How: " with simple practical steps to do it or solve the problem, then "   When: " only if a time was said.\n'+
+   'THEIR ACTIONS: what the other people said they will do.\nOPEN QUESTIONS: what is still unclear or not decided.\nFOLLOW-UP MESSAGE: a short, friendly message I can send them after the call.\n'+
+   'Do not invent facts, names, numbers or dates that are not in the conversation. You may add general advice in "How", but keep it practical.';
+  try{const r=await sample(prompt,{modelTier:'default',cache:false,signal:c.signal,onText:({text})=>{if(!c.signal.aborted)out.textContent=text}});
+    out.textContent=r.text;m.summary=r.text;saveMeet(m)}
+  catch(e){if(!c.signal.aborted)out.textContent=e&&e.code==='rate_limited'?'Too many requests. Wait a moment, then try again.':'Could not make the summary. Try again.'}
+  if(mctl===c)$('mStop').hidden=true};
+$('mCopy').onclick=()=>navigator.clipboard.writeText($('mOut').textContent).then(()=>status('Copied')).catch(()=>status('Copy failed'));
+$('mToP').onclick=()=>{const m=mcur();if(!m||!m.summary)return;const s={id:'s_'+uid(),title:'Notes: '+m.title,body:m.summary,updated:Date.now()};
+  S.scripts.push(s);S.cur=s.id;queue(s.id,{title:s.title,body:s.body,updated:s.updated});loadEditor();renderList();show('prompt');pos=0;place()};
+
+function loadUI(){loadEditor();renderList();applySet();renderPSel();$('len').value=S.len;$('lang').value=S.lang;$('mode').value=S.mode||'all';renderTrans();if(S.meets.length)loadMeet()}
+migrate();loadUI();status('Saved on this device');
+}
+</script>
+</body>
+</html>
