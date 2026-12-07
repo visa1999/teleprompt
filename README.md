@@ -1,10 +1,16 @@
 # Teleprompt
 
-A browser teleprompter for rehearsals, presentations, and recording. Built by Visar Abdullahu as a Claude Artifact. The standalone teleprompter uses HTML, CSS, and vanilla JavaScript; there is no build step.
+[**Try the live demo →**](https://visa1999.github.io/teleprompt/?demo=1)
 
-## Run locally
+**Problem:** Reading notes while rehearsing or recording makes it easy to lose your place.
 
-Download or clone the repository, then open `index.html` in a modern browser. In **Scripts**, create or paste a script. Open **Prompter** to start reading. Scripts and settings are saved in this browser, so use the same browser and location to reopen them.
+**What I built:** A browser teleprompter with a script editor, adjustable auto-scroll, mirror and full-screen modes, and a reading guide. I built the original prototype as a Claude Artifact. This standalone version uses HTML, CSS, and vanilla JavaScript.
+
+**Try it:** Open the demo to load a sample script, then click **Start**. For your own text, open **Scripts** and choose **+ New script**. You can also download this repo and open `index.html` directly.
+
+## Prompter preview
+
+![Live Teleprompt prompter showing the sample script, reading guide, and playback controls](https://github.com/user-attachments/assets/0f570c5e-5d3c-451f-a43d-eeb1c0628a2e)
 
 ## Prompter controls
 
@@ -16,10 +22,10 @@ Download or clone the repository, then open `index.html` in a modern browser. In
 | Page Up / Page Down | Move through the script |
 | Mouse wheel or drag | Move manually |
 
-The prompter also includes an adjustable text width, mirror mode, a countdown, and fullscreen where the browser supports it.
+The prompter also includes an adjustable text width, mirror mode, a countdown, and fullscreen where the browser supports it. Scripts and settings are saved in the same browser.
 
 ## Standalone vs. Claude Artifact
 
-The original Artifact also includes microphone dictation, AI reply suggestions, meeting summaries, and cloud saving. Those features require a compatible Claude Artifact session and are **not available in the standalone GitHub version**.
+Microphone dictation, AI replies, meeting summaries, and cloud saving are part of the original Claude Artifact. They are not available in this standalone demo.
 
-Use the microphone and AI features only where recording and AI assistance are permitted. Avoid entering sensitive scripts, CVs, or meeting notes on shared computers.
+Use microphone and AI features only where recording and AI assistance are permitted. Avoid entering sensitive scripts, CVs, or meeting notes on shared computers.
