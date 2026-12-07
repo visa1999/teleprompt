@@ -104,6 +104,7 @@ details summary{cursor:pointer;font-weight:700}
   <section class="view show" id="v-scripts">
     <div class="list">
       <button class="main" id="newBtn">+ New script</button>
+      <button id="sampleBtn">▶ Try sample script</button>
       <div id="list" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
     <div class="editor">
@@ -500,7 +501,23 @@ $('mToP').onclick=()=>{const m=mcur();if(!m||!m.summary)return;const s={id:'s_'+
   S.scripts.push(s);S.cur=s.id;queue(s.id,{title:s.title,body:s.body,updated:s.updated});loadEditor();renderList();show('prompt');pos=0;place()};
 
 function loadUI(){loadEditor();renderList();applySet();renderPSel();$('len').value=S.len;$('lang').value=S.lang;$('mode').value=S.mode||'all';renderTrans();if(S.meets.length)loadMeet()}
+function openSample() {
+  let s = S.scripts.find(item => item.title === SAMPLE.title && item.body === SAMPLE.body);
+  if (!s) {
+    s = {...SAMPLE, id:'s_'+uid(), updated:Date.now()};
+    S.scripts.push(s);
+    cache();
+  }
+  S.cur = s.id;
+  loadEditor();
+  renderList();
+  show('prompt');
+  pos=0;
+  place();
+}
+$('sampleBtn').onclick = openSample;
 migrate();loadUI();status('Saved on this device');
+if (new URLSearchParams(location.search).get('demo') === '1') openSample();
 }
 </script>
 </body>
